@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.py[cod]
+build/
+dist/
+*.spec
+.pytest_cache/
+frontend/node_modules/
+frontend/dist/
+assets/icon.icns
+.DS_Store
+Thumbs.db
