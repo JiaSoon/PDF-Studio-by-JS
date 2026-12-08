@@ -30,6 +30,28 @@ export interface ApiResponse<T = Record<string, unknown>> {
 }
 
 let readyPromise: Promise<void> | null = null;
+let webEnginePromise: Promise<typeof import('./webEngine')> | null = null;
+
+function getWebEngine() {
+  if (!__WEB_ENGINE_ENABLED__) {
+    return null;
+  }
+  if (!webEnginePromise) {
+    webEnginePromise = import('./webEngine');
+  }
+  return webEnginePromise;
+}
+
+export function isWebRuntime(): boolean {
+  return !window.pywebview?.api && __WEB_ENGINE_ENABLED__;
+}
+
+export async function registerDroppedWebFiles(files: File[]): Promise<string[]> {
+  const engineLoader = getWebEngine();
+  if (!engineLoader) return [];
+  const mod = await engineLoader;
+  return mod.registerDroppedBrowserFiles(files);
+}
 
 export function waitForPyWebView(): Promise<void> {
   if (window.pywebview?.api) {
@@ -37,23 +59,18 @@ export function waitForPyWebView(): Promise<void> {
   }
   if (!readyPromise) {
     readyPromise = new Promise<void>((resolve) => {
-      const check = () => {
-        if (window.pywebview?.api) {
-          resolve();
-        }
-      };
-      window.addEventListener('pywebviewready', () => resolve(), { once: true });
-      const timer = window.setInterval(() => {
-        if (window.pywebview?.api) {
-          window.clearInterval(timer);
-          resolve();
-        }
-      }, 40);
-      window.setTimeout(() => {
+      // In standalone web builds (or normal browser tabs), don't block 4 seconds waiting for pywebview
+      const timeoutMs = __WEB_ENGINE_ENABLED__ ? 140 : 4000;
+      const done = () => {
         window.clearInterval(timer);
-        check();
+        window.clearTimeout(timeout);
         resolve();
-      }, 4000);
+      };
+      window.addEventListener('pywebviewready', done, { once: true });
+      const timer = window.setInterval(() => {
+        if (window.pywebview?.api) done();
+      }, 25);
+      const timeout = window.setTimeout(done, timeoutMs);
     });
   }
   return readyPromise;
@@ -65,14 +82,24 @@ async function callApi<T extends object = Record<string, unknown>>(
 ): Promise<T & { ok: boolean; error?: string }> {
   await waitForPyWebView();
   const api = window.pywebview?.api;
-  if (!api || typeof api[method] !== 'function') {
-    return {
-      ok: false,
-      error: `Desktop bridge unavailable for '${method}'. Launch via PDF Studio desktop app.`,
-    } as T & { ok: boolean; error?: string };
+  if (api && typeof api[method] === 'function') {
+    const res = await api[method](...args);
+    return res as T & { ok: boolean; error?: string };
   }
-  const res = await api[method](...args);
-  return res as T & { ok: boolean; error?: string };
+
+  if (__WEB_ENGINE_ENABLED__) {
+    const loader = getWebEngine();
+    if (loader) {
+      const mod = await loader;
+      const res = await mod.handleWebApiCall(method, args);
+      return res as T & { ok: boolean; error?: string };
+    }
+  }
+
+  return {
+    ok: false,
+    error: `Desktop bridge unavailable for '${method}'. Launch via PDF Studio by JS desktop app.`,
+  } as T & { ok: boolean; error?: string };
 }
 
 export const bridge = {

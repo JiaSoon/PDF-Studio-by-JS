@@ -96,6 +96,33 @@ Push a tag (e.g., `git tag v1.0.0 && git push --tags`) or manually trigger **Bui
 
 ---
 
+## 100% In-Browser Web App (Free Static Hosting — Zero Server)
+
+**PDF Studio by JS** also compiles into a standalone **static Web App** powered by **MuPDF WebAssembly (`mupdf`)**. Every PDF stays 100% inside the visitor's browser — **no files are ever uploaded to any server**, and saved signatures stay privately in each user's browser `localStorage`.
+
+> The Desktop build (`npm run build`) automatically tree-shakes the WASM engine out so Windows `.exe` and macOS `.app` installers stay ultra-lightweight (~36 MB).
+
+### Run Web App Locally
+```powershell
+# Windows
+.\scripts\run_web.ps1
+
+# macOS
+chmod +x scripts/run_web.sh
+./scripts/run_web.sh
+```
+
+### Deploy Free Forever (1-Click Options)
+- **GitHub Pages (Auto-Configured)**:
+  1. Push your repo to GitHub.
+  2. Go to **Settings → Pages → Build and deployment → Source** and choose **GitHub Actions**.
+  3. `.github/workflows/deploy-web.yml` automatically builds and publishes `https://<your-username>.github.io/PDF-Studio-by-JS/` on every push to `main`!
+- **Vercel**:
+  1. Import your GitHub repository on [vercel.com/new](https://vercel.com/new).
+  2. `vercel.json` is already preconfigured (`npm run build:web` → `frontend/dist-web`) — just click **Deploy**!
+
+---
+
 ## Running Tests
 
 ```powershell

@@ -15,7 +15,7 @@ import {
   Upload,
 } from 'lucide-react';
 import type { PdfDocumentInfo, RecentFile, ToastNotice, WorkspaceTab } from './types';
-import { bridge, uid } from './lib/bridge';
+import { bridge, isWebRuntime, registerDroppedWebFiles, uid } from './lib/bridge';
 import { EditWorkspace } from './components/EditWorkspace';
 import { MergeWorkspace } from './components/MergeWorkspace';
 import { SplitWorkspace } from './components/SplitWorkspace';
@@ -44,6 +44,7 @@ export default function App() {
   const [mergeIncoming, setMergeIncoming] = useState<string[]>([]);
   const [toast, setToast] = useState<ToastNotice | null>(null);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
+  const [platformMode, setPlatformMode] = useState<'desktop' | 'web'>('desktop');
 
   const tabRef = useRef<WorkspaceTab>(tab);
   tabRef.current = tab;
@@ -98,6 +99,7 @@ export default function App() {
   useEffect(() => {
     refreshAppInfo().then((info) => {
       if (!info || !info.ok) return;
+      if (info.platform === 'web') setPlatformMode('web');
       if (info.theme === 'dark' || info.theme === 'light') {
         setTheme(info.theme);
       }
@@ -140,9 +142,26 @@ export default function App() {
       dragCounter = Math.max(0, dragCounter - 1);
       if (dragCounter === 0) setIsDraggingOver(false);
     };
-    const onDrop = () => {
+    const onDrop = async (e: DragEvent) => {
       dragCounter = 0;
       setIsDraggingOver(false);
+      // In browser web app mode, handle dropped File objects directly in-memory
+      if (isWebRuntime()) {
+        e.preventDefault();
+        const dropped = e.dataTransfer?.files ? Array.from(e.dataTransfer.files) : [];
+        if (dropped.length === 0) return;
+        const paths = await registerDroppedWebFiles(dropped);
+        if (paths.length === 0) {
+          notify({ kind: 'info', title: 'Drop PDF files only', subtitle: 'Please drop one or more .pdf files.' });
+          return;
+        }
+        if (tabRef.current === 'merge' || paths.length > 1) {
+          setTab('merge');
+          setMergeIncoming((prev) => [...prev, ...paths]);
+        } else {
+          openSinglePdf(paths[0]);
+        }
+      }
     };
 
     window.addEventListener('dragenter', onDragEnter);
@@ -185,13 +204,13 @@ export default function App() {
             </div>
             <div className="flex items-center gap-1 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
               <ShieldCheck className="h-3 w-3" />
-              Lossless &amp; Offline
+              {platformMode === 'web' ? '100% In-Browser • Private' : 'Lossless & Offline'}
             </div>
           </div>
         </div>
 
         {/* Center Segmented Workspace Switcher */}
-        <nav className="flex items-center gap-0.5 rounded-2xl bg-slate-100/90 dark:bg-slate-800/90 p-1">
+        <nav className="flex min-w-0 items-center gap-0.5 overflow-x-auto rounded-2xl bg-slate-100/90 dark:bg-slate-800/90 p-1">
           {NAV_TABS.map((item) => {
             const Icon = item.icon;
             const active = tab === item.id;
@@ -200,7 +219,7 @@ export default function App() {
                 key={item.id}
                 type="button"
                 onClick={() => setTab(item.id)}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 xl:px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-2.5 xl:px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
                   active
                     ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
@@ -322,6 +341,7 @@ export default function App() {
 
       <SuccessToast
         toast={toast}
+        isWeb={platformMode === 'web'}
         onDismiss={() => setToast(null)}
         onReveal={(p) => bridge.revealPath(p)}
         onOpenInEditor={(p) => openSinglePdf(p, true)}
